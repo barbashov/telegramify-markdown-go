@@ -12,6 +12,9 @@
 // (https://github.com/sudoskys/telegramify-markdown), covering the core
 // Markdown -> MarkdownV2 string conversion and message splitting.
 //
+// MarkdownV2 is the default. RenderEntities and RenderRichMessage provide
+// explicit alternatives for callers using structured Bot API fields.
+//
 // Basic usage:
 //
 //	text := telegramify.Markdownify("# Title\n\nHello **world**!")
@@ -20,6 +23,7 @@ package telegramify
 
 import (
 	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/text"
 )
@@ -40,6 +44,11 @@ var md = goldmark.New(
 // parse_mode = "MarkdownV2". Rendering can be tuned with Options such as
 // WithHeadingSymbols or WithCiteExpandable.
 func Markdownify(markdown string, opts ...Option) string {
+	r, doc := parseMarkdown(markdown, opts)
+	return r.render(doc)
+}
+
+func parseMarkdown(markdown string, opts []Option) (*renderer, ast.Node) {
 	cfg := defaultConfig()
 	for _, opt := range opts {
 		opt(cfg)
@@ -48,6 +57,5 @@ func Markdownify(markdown string, opts ...Option) string {
 	src := []byte(markdown)
 	doc := md.Parser().Parse(text.NewReader(src))
 
-	r := &renderer{cfg: cfg, source: src}
-	return r.render(doc)
+	return &renderer{cfg: cfg, source: src}, doc
 }

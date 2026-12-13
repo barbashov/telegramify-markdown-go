@@ -1,6 +1,7 @@
 package telegramify_test
 
 import (
+	"encoding/json"
 	"fmt"
 
 	telegramify "github.com/barbashov/telegramify-markdown-go"
@@ -29,4 +30,25 @@ func ExampleSplit() {
 	// Output:
 	// "first line\nsecond line"
 	// "third line"
+}
+
+func ExampleRenderEntities() {
+	for _, chunk := range telegramify.RenderEntities("😀 **Hi**!", 0) {
+		data, err := json.Marshal(chunk)
+		if err != nil {
+			panic(err)
+		}
+		fmt.Println(string(data))
+	}
+	// Output: {"text":"😀 Hi!","entities":[{"type":"bold","offset":3,"length":2}]}
+}
+
+func ExampleRenderRichMessage() {
+	msg := telegramify.RenderRichMessage("## Plan\n\n**Hi**!")
+	data, err := json.Marshal(msg)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(string(data))
+	// Output: {"blocks":[{"type":"heading","text":"Plan","size":2},{"type":"paragraph","text":[{"type":"bold","text":"Hi"},"!"]}]}
 }

@@ -1,10 +1,10 @@
 package telegramify
 
 // config holds the rendering options. It is populated from defaultConfig and
-// then mutated by the functional Options passed to Markdownify.
+// then configured by the options passed to a renderer.
 type config struct {
 	// headingSymbols holds the emoji/string prefix prepended to headings of
-	// level 1..6 (index 0 is H1). Telegram has no native headings, so they are
+	// level 1..6 (index 0 is H1). In regular messages they are
 	// emulated with a prefix plus bold/underline/italic styling.
 	headingSymbols [6]string
 	// imageSymbol is prepended to the link text rendered for images, since
@@ -39,7 +39,7 @@ func defaultConfig() *config {
 	}
 }
 
-// Option configures how Markdownify renders Markdown into Telegram MarkdownV2.
+// Option configures a renderer. Rich messages use native block styles.
 type Option func(*config)
 
 // WithHeadingSymbols overrides the prefixes used for headings. Up to six

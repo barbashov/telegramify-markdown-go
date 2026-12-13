@@ -47,3 +47,42 @@ func FuzzStyledText(f *testing.F) {
 		}
 	})
 }
+
+func FuzzRenderEntities(f *testing.F) {
+	for _, s := range []string{"a **b *🚀* c**", "[**a`b`**](https://a.org)", "> ||~~test~~||", "![❤️](tg://emoji?id=42)", "- [x] ok\n  - nested"} {
+		f.Add(s, uint16(3))
+	}
+	f.Fuzz(func(t *testing.T, md string, n uint16) {
+		if len(md) > 8192 || !utf8.ValidString(md) {
+			t.Skip()
+		}
+		limit := 1 + int(n)%4096
+		for _, c := range RenderEntities(md, limit) {
+			if !utf8.ValidString(c.Text) || strings.TrimSpace(c.Text) == "" || utf16Len(c.Text) > max(limit, 2) {
+				t.Fatalf("invalid text %q", c.Text)
+			}
+			boundary := map[int]bool{0: true}
+			end := 0
+			for _, r := range c.Text {
+				end += runeUTF16Len(r)
+				boundary[end] = true
+			}
+			var stack []int
+			last := 0
+			for _, e := range c.Entities {
+				stop := e.Offset + e.Length
+				if e.Offset < last || e.Length <= 0 || !boundary[e.Offset] || !boundary[stop] {
+					t.Fatalf("invalid range %#v in %q", e, c.Text)
+				}
+				last = e.Offset
+				for len(stack) > 0 && e.Offset >= stack[len(stack)-1] {
+					stack = stack[:len(stack)-1]
+				}
+				if len(stack) > 0 && stop > stack[len(stack)-1] {
+					t.Fatalf("crossing ranges %#v", c)
+				}
+				stack = append(stack, stop)
+			}
+		}
+	})
+}

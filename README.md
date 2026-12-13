@@ -4,8 +4,9 @@
 [![test](https://github.com/barbashov/telegramify-markdown-go/actions/workflows/test.yml/badge.svg)](https://github.com/barbashov/telegramify-markdown-go/actions/workflows/test.yml)
 [![Go Report Card](https://goreportcard.com/badge/github.com/barbashov/telegramify-markdown-go)](https://goreportcard.com/report/github.com/barbashov/telegramify-markdown-go)
 
-Convert standard Markdown into the **MarkdownV2** dialect understood by the
-[Telegram Bot API](https://core.telegram.org/bots/api#markdownv2-style).
+Convert standard Markdown for the [Telegram Bot API](https://core.telegram.org/bots/api).
+**MarkdownV2 is the default**. Use `RenderEntities` or `RenderRichMessage` to
+request structured output for a specific call.
 
 Telegram's MarkdownV2 supports only a small subset of Markdown and requires many
 ASCII punctuation characters (``_ * [ ] ( ) ~ ` > # + - = | { } . !``) to be
@@ -77,7 +78,58 @@ for _, chunk := range telegramify.RenderChunks(longText, telegramify.DefaultMaxL
 Both splitters cap the requested limit at 4096. Link labels are normalized to one line.
 A limit of 1 cannot fit an astral rune. In that case the rune stays intact.
 
-## Supported Markdown
+## Optional renderers
+
+All renderers use the same CommonMark/GFM parser. Each call has its own options.
+The structured renderers return Go values with Bot API JSON tags and require
+no Telegram SDK. These examples write the request bodies to standard output.
+
+### Message entities
+
+For [sendMessage](https://core.telegram.org/bots/api#sendmessage), include
+`text` and [`entities`](https://core.telegram.org/bots/api#messageentity)
+and omit `parse_mode`. Each chunk has its own UTF-16 offsets and lengths.
+
+```go
+for _, chunk := range telegramify.RenderEntities("😀 **Hi**!", 4096) {
+    request := struct {
+        ChatID int64 `json:"chat_id"`
+        telegramify.EntityChunk
+    }{chatID, chunk}
+    if err := json.NewEncoder(os.Stdout).Encode(request); err != nil {
+        log.Fatal(err)
+    }
+}
+```
+
+The visible text is `😀 Hi!`. The bold range starts at offset 3 and has length 2.
+Limits and heading, list, table and divider presentation follow the MarkdownV2
+renderer. Formatting continues across chunk boundaries. For incompatible nested
+styles, code takes precedence over emphasis, a link over code in its label, and
+links, code and custom emoji over paragraph quotation.
+
+### Rich messages
+
+For [sendRichMessage](https://core.telegram.org/bots/api#sendrichmessage),
+pass the result as the [`rich_message`](https://core.telegram.org/bots/api#inputrichmessage)
+field. The renderer returns one document. It does not split blocks across messages.
+
+```go
+msg := telegramify.RenderRichMessage("## Plan\n\n- [x] Write **tests**")
+if len(msg.Blocks) > 0 {
+    request := map[string]any{"chat_id": chatID, "rich_message": msg}
+    if err := json.NewEncoder(os.Stdout).Encode(request); err != nil {
+        log.Fatal(err)
+    }
+}
+```
+
+Headings, numbered and bulleted lists, checkboxes, dividers and tables use
+native blocks, so their text marker options have no effect. Quote settings and
+`WithImageSymbol` still apply. Ordinary images become links. The library never
+downloads media.
+
+## Supported Markdown (MarkdownV2)
 
 | Markdown | Rendered as |
 | --- | --- |
@@ -118,11 +170,9 @@ out := telegramify.Markdownify(md,
 
 ## Scope
 
-This port focuses on the most widely used part of the original library: direct
-Markdown → MarkdownV2 **string** conversion (Python's `markdownify`) and message
-splitting. The Python library's entity-based output (`convert`) and the async
-pipeline (`telegramify` with code-file extraction and Mermaid image rendering)
-are out of scope for this release.
+This library handles conversion and splitting. The caller handles Bot API requests.
+The Python library's async pipeline, code-file extraction and Mermaid image
+rendering are outside the scope of this port.
 
 ## License
 

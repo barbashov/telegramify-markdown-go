@@ -199,3 +199,21 @@ func TestMarkdownifyOptions(t *testing.T) {
 		}
 	})
 }
+
+func TestMarkdownV2RemainsDefault(t *testing.T) {
+	const md = "# Title\n\n**Hi**!"
+	const want = "📌 *__Title__*\n\n*Hi*\\!"
+	for i := 0; i < 8; i++ {
+		t.Run("independent options", func(t *testing.T) {
+			t.Parallel()
+			RenderEntities(md, 3, WithHeadingSymbols("!"))
+			RenderRichMessage(md, WithHeadingSymbols("!"))
+			if got := Markdownify(md); got != want {
+				t.Fatalf("Markdownify = %q", got)
+			}
+			if got := RenderChunks(md, 0); len(got) != 1 || got[0] != (Chunk{MarkdownV2: want, Text: "📌 Title\n\nHi!"}) {
+				t.Fatalf("RenderChunks = %#v", got)
+			}
+		})
+	}
+}

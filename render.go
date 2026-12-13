@@ -112,20 +112,24 @@ func (r *renderer) renderInlineChildren(n ast.Node) string {
 	return b.String()
 }
 
+func (r *renderer) textValue(n *ast.Text) string {
+	value := n.Value(r.source)
+	var s string
+	if n.IsRaw() {
+		s = string(value)
+	} else {
+		s = resolveRawText(value)
+	}
+	if n.HardLineBreak() || n.SoftLineBreak() {
+		s += "\n"
+	}
+	return s
+}
+
 func (r *renderer) renderInline(n ast.Node) string {
 	switch n := n.(type) {
 	case *ast.Text:
-		value := n.Value(r.source)
-		var s string
-		if n.IsRaw() {
-			s = escapeText(string(value))
-		} else {
-			s = escapeText(resolveRawText(value))
-		}
-		if n.HardLineBreak() || n.SoftLineBreak() {
-			s += "\n"
-		}
-		return s
+		return escapeText(r.textValue(n))
 	case *ast.String:
 		return escapeText(string(n.Value))
 	case *ast.Emphasis:
@@ -354,20 +358,22 @@ func (r *renderer) renderList(n *ast.List, depth int) string {
 }
 
 func (r *renderer) renderTable(n *east.Table) string {
-	// Widths and padding are computed on the raw text (what Telegram shows
-	// after stripping escapes); the escaped text is what gets written.
-	type tableCell struct {
-		raw, escaped string
-	}
-	var rows [][]tableCell
-	for rowNode := n.FirstChild(); rowNode != nil; rowNode = rowNode.NextSibling() {
-		var cells []tableCell
-		for cellNode := rowNode.FirstChild(); cellNode != nil; cellNode = cellNode.NextSibling() {
-			raw := r.plainInline(cellNode)
-			cells = append(cells, tableCell{raw: raw, escaped: escapeCode(raw)})
+	var rows [][]string
+	for row := n.FirstChild(); row != nil; row = row.NextSibling() {
+		var cells []string
+		for cell := row.FirstChild(); cell != nil; cell = cell.NextSibling() {
+			cells = append(cells, r.plainInline(cell))
 		}
 		rows = append(rows, cells)
 	}
+	if len(rows) == 0 {
+		return ""
+	}
+	return "```\n" + escapeCode(tableText(rows, len(r.source))) + "\n```"
+}
+
+// tableText measures the visible cells before any MarkdownV2 escaping.
+func tableText(rows [][]string, sourceLen int) string {
 	if len(rows) == 0 {
 		return ""
 	}
@@ -382,7 +388,7 @@ func (r *renderer) renderTable(n *east.Table) string {
 	widths := make([]int, ncol)
 	for _, row := range rows {
 		for i, cell := range row {
-			if w := utf8.RuneCountInString(cell.raw); w > widths[i] {
+			if w := utf8.RuneCountInString(cell); w > widths[i] {
 				widths[i] = w
 			}
 		}
@@ -392,22 +398,22 @@ func (r *renderer) renderTable(n *east.Table) string {
 	for _, width := range widths {
 		rowWidth += width + 3
 	}
-	compact := rowWidth > 80 || rowWidth*len(rows) > 4*len(r.source)
+	compact := rowWidth > 80 || rowWidth*len(rows) > 4*sourceLen
 	var b strings.Builder
-	b.WriteString("```\n")
+
 	for ri, row := range rows {
 		b.WriteByte('|')
 		for i := 0; i < ncol; i++ {
-			var cell tableCell
+			var cell string
 			if i < len(row) {
 				cell = row[i]
 			}
-			pad := widths[i] - utf8.RuneCountInString(cell.raw)
+			pad := widths[i] - utf8.RuneCountInString(cell)
 			if compact {
 				pad = 0
 			}
 			b.WriteByte(' ')
-			b.WriteString(cell.escaped)
+			b.WriteString(cell)
 			b.WriteString(strings.Repeat(" ", pad))
 			b.WriteString(" |")
 		}
@@ -425,8 +431,7 @@ func (r *renderer) renderTable(n *east.Table) string {
 			b.WriteByte('\n')
 		}
 	}
-	b.WriteString("```")
-	return b.String()
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 // itemHasTaskCheckbox reports whether the first inline child of a list item is
