@@ -179,6 +179,7 @@ func (r *renderer) renderLink(dest, text string) string {
 	if strings.TrimSpace(text) == "" {
 		text = escapeText(dest)
 	}
+	text = strings.ReplaceAll(text, "\n", " ")
 	return "[" + text + "](" + escapeURL(dest) + ")"
 }
 
@@ -376,6 +377,8 @@ func (r *renderer) renderTable(n *east.Table) string {
 			ncol = len(row)
 		}
 	}
+	// One large cell must not pad every other row to the same size.
+	// Keep the text intact, dropping padding for wide tables.
 	widths := make([]int, ncol)
 	for _, row := range rows {
 		for i, cell := range row {
@@ -385,6 +388,11 @@ func (r *renderer) renderTable(n *east.Table) string {
 		}
 	}
 
+	rowWidth := 0
+	for _, width := range widths {
+		rowWidth += width + 3
+	}
+	compact := rowWidth > 80 || rowWidth*len(rows) > 4*len(r.source)
 	var b strings.Builder
 	b.WriteString("```\n")
 	for ri, row := range rows {
@@ -395,6 +403,9 @@ func (r *renderer) renderTable(n *east.Table) string {
 				cell = row[i]
 			}
 			pad := widths[i] - utf8.RuneCountInString(cell.raw)
+			if compact {
+				pad = 0
+			}
 			b.WriteByte(' ')
 			b.WriteString(cell.escaped)
 			b.WriteString(strings.Repeat(" ", pad))
@@ -404,7 +415,11 @@ func (r *renderer) renderTable(n *east.Table) string {
 		if ri == 0 { // header separator
 			b.WriteByte('|')
 			for i := 0; i < ncol; i++ {
-				b.WriteString(strings.Repeat("-", widths[i]+2))
+				width := widths[i] + 2
+				if compact {
+					width = 3
+				}
+				b.WriteString(strings.Repeat("-", width))
 				b.WriteByte('|')
 			}
 			b.WriteByte('\n')

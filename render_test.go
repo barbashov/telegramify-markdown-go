@@ -1,6 +1,9 @@
 package telegramify
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Caller-supplied symbols are display text and must be escaped.
 func TestConfigSymbolsEscaped(t *testing.T) {
@@ -143,5 +146,14 @@ func TestListContinuationIndentVisibleWidth(t *testing.T) {
 	want := "1\\. first\n   second"
 	if got != want {
 		t.Errorf("got %q want %q", got, want)
+	}
+}
+
+func TestWideTableBounded(t *testing.T) {
+	cell := strings.Repeat("x", 1000)
+	md := "|A|B|\n|---|---|\n|" + cell + "|ok|\n" + strings.Repeat("|a|b|\n", 100)
+	out := Markdownify(md)
+	if len(out) > 3*len(md) || !strings.Contains(out, cell) || strings.Count(out, "| a | b |") != 100 {
+		t.Fatalf("bad table: %d bytes", len(out))
 	}
 }

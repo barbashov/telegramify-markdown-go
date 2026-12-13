@@ -36,3 +36,27 @@ func TestRenderNormalizesLinks(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestChunkBoundaries(t *testing.T) {
+	for _, suffix := range []string{"**foo**", "`foo`", "_foo_", "||foo||"} {
+		chunks := RenderChunks("abc "+suffix, 4)
+		if len(chunks) != 2 || chunks[0].MarkdownV2 != "abc " || chunks[1].Text != "foo" {
+			t.Errorf("%q: %#v", suffix, chunks)
+		}
+	}
+	if parts := Split(strings.Repeat("x", 5000), 6000); len(parts) != 2 || len(parts[0]) != 4096 {
+		t.Fatal("plain limit")
+	}
+}
+
+func TestChunkLinks(t *testing.T) {
+	for _, tc := range []struct{ md, plain string }{
+		{"[Планы\nна завтра](https://example.com)", "Планы на завтра"},
+		{"[**Разбор `a[b]`**](https://example.com)", "Разбор a[b]"},
+	} {
+		parts := RenderChunks(tc.md, 4096)
+		if len(parts) != 1 || parts[0].Text != tc.plain || !strings.HasSuffix(parts[0].MarkdownV2, "](https://example.com)") {
+			t.Errorf("%#v", parts)
+		}
+	}
+}

@@ -27,6 +27,7 @@ type marker struct {
 
 type chunkWriter struct {
 	limit, units int
+	opened       int
 	visible      strings.Builder
 	output       strings.Builder
 	stack        []marker
@@ -51,7 +52,7 @@ func (w *chunkWriter) write(markup string) {
 func (w *chunkWriter) flush() {
 	plain := w.visible.String()
 	if strings.TrimSpace(plain) != "" {
-		for i := len(w.stack) - 1; i >= 0; i-- {
+		for i := w.opened - 1; i >= 0; i-- {
 			w.write(w.stack[i].close)
 		}
 		w.chunks = append(w.chunks, Chunk{MarkdownV2: w.output.String(), Text: plain})
@@ -59,18 +60,25 @@ func (w *chunkWriter) flush() {
 	w.output.Reset()
 	w.visible.Reset()
 	w.units = 0
-	for _, m := range w.stack {
-		w.write(m.open)
-	}
+	w.opened = 0
 }
 
 func (w *chunkWriter) push(m marker) {
 	w.stack = append(w.stack, m)
-	w.write(m.open)
+}
+
+func (w *chunkWriter) openPending() {
+	for w.opened < len(w.stack) {
+		w.write(w.stack[w.opened].open)
+		w.opened++
+	}
 }
 
 func (w *chunkWriter) pop() {
-	w.write(w.current().close)
+	if w.opened == len(w.stack) {
+		w.write(w.current().close)
+		w.opened--
+	}
 	w.stack = w.stack[:len(w.stack)-1]
 }
 
@@ -79,16 +87,21 @@ func (w *chunkWriter) put(raw, plain string) {
 	if w.units > 0 && (w.units+width > w.limit || w.output.Len()+len(raw) > telegramByteLimit-1024) {
 		w.flush()
 	}
+	w.openPending()
 	w.write(raw)
 	w.visible.WriteString(plain)
 	w.units += width
 }
 
-func splitMarkup(text string, limit int) []Chunk {
+func messageLimit(limit int) int {
 	if limit <= 0 {
 		limit = DefaultMaxLength
 	}
-	w := chunkWriter{limit: min(limit, DefaultMaxLength)}
+	return min(limit, DefaultMaxLength)
+}
+
+func splitMarkup(text string, limit int) []Chunk {
+	w := chunkWriter{limit: messageLimit(limit)}
 	for i := 0; i < len(text); {
 		current := w.current()
 		isCode := current.kind == "code" || current.kind == "pre"
@@ -144,6 +157,7 @@ func (w *chunkWriter) consumeMarkup(text string, i int) int {
 	atLineStart := i == 0 || text[i-1] == '\n'
 	if atLineStart && (strings.HasPrefix(rest, ">") || strings.HasPrefix(rest, "**>")) {
 		if len(w.stack) > 0 && w.stack[0].kind == "quote" {
+			w.openPending()
 			w.output.WriteByte('>')
 			return 1
 		}
@@ -213,12 +227,20 @@ func linkEnd(s string) (int, string) {
 	if s[0] == '!' {
 		start++
 	}
+	inCode := false
 	for i := start; i+1 < len(s); i++ {
 		if s[i] == '\\' {
 			i++
 			continue
 		}
-		if s[i] == '\n' || s[i] == '[' {
+		if s[i] == '`' {
+			inCode = !inCode
+			continue
+		}
+		if inCode {
+			continue
+		}
+		if s[i] == '[' {
 			return 0, ""
 		}
 		if s[i] != ']' || s[i+1] != '(' {

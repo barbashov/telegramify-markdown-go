@@ -74,6 +74,7 @@ for _, chunk := range telegramify.RenderChunks(longText, telegramify.DefaultMaxL
 }
 ```
 
+Both splitters cap the requested limit at 4096. Link labels are normalized to one line.
 A limit of 1 cannot fit an astral rune. In that case the rune stays intact.
 
 ## Supported Markdown
@@ -92,7 +93,7 @@ A limit of 1 cannot fit an astral rune. In that case the rune stays intact.
 | `- item` / `1. item` | `• item` / `1\. item` (with nesting) |
 | `- [x] done` | task list with ✅ / ☐ markers |
 | `> quote` | blockquote; long quotes become **expandable** |
-| tables | aligned monospace block |
+| tables | monospace block, compact for wide or heavily padded tables |
 | `---` | a horizontal-rule string (`————————`) |
 | `\|\|spoiler\|\|` | `\|\|spoiler\|\|` (Telegram spoiler) |
 

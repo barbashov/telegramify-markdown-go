@@ -8,6 +8,7 @@ const DefaultMaxLength = 4096
 // Split breaks Telegram MarkdownV2 into independently sendable chunks.
 // The limit applies to visible UTF-16 units. Escape pairs and runes stay intact.
 func Split(text string, limit int) []string {
+	limit = messageLimit(limit)
 	if !strings.ContainsAny(text, "_*[`~|>") && !strings.Contains(text, "\\") {
 		return splitPlain(text, limit)
 	}
@@ -20,9 +21,6 @@ func Split(text string, limit int) []string {
 }
 
 func splitPlain(text string, limit int) []string {
-	if limit <= 0 {
-		limit = DefaultMaxLength
-	}
 	if strings.TrimSpace(text) == "" {
 		return nil
 	}
